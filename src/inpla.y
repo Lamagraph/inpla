@@ -17,7 +17,8 @@
 #include "mytype.h"
 #include "inpla.h"
   
-#include "config.h"  
+#include "config.h" 
+#include <assert.h>
 
 
 // ----------------------------------------------
@@ -995,6 +996,7 @@ void myfree2(VALUE ptr, VALUE ptr2) {
 static unsigned int Hoop_init_size = 12;             // 2^12 = 4096
 static unsigned int Hoop_increasing_magnitude = 3;   // 2^3  = 8
 
+static size_t Names_used = 0, Agents_used = 0, Names_peak = 0, Agents_peak = 0;
 
 typedef struct HoopList_tag {
   VALUE *hoop;
@@ -1159,12 +1161,14 @@ unsigned long Heap_GetNum_Usage_forName(Heap *hp) {
 }
 
 
-
+#define max(a, b) a > b ? a : b;
 
 //static inline
 VALUE myalloc_Agent(Heap *hp) {
 
-  unsigned int idx;  
+  unsigned int idx;
+  Agents_used++;
+  Agents_peak = max(Agents_used, Agents_peak);
   HoopList *hoop_list;
   Agent *hoop;
   
@@ -1275,6 +1279,8 @@ VALUE myalloc_Agent(Heap *hp) {
 VALUE myalloc_Name(Heap *hp) {
 
   unsigned int idx;
+  Names_used++;
+  Names_peak = max(Names_used, Names_peak);
   HoopList *hoop_list;
   Name *hoop;
 
@@ -1352,22 +1358,25 @@ VALUE myalloc_Name(Heap *hp) {
 
 
 }
-
+#undef max
 
 
 
 static inline
 void myfree(VALUE ptr) {
-
+  if (IS_NAMEID(BASIC(ptr)->id)) {
+      Names_used--;
+  } else {
+      Agents_used--;
+  }
   SET_HOOPFLAG_READYFORUSE(BASIC(ptr)->id);
 
 }
 
 static inline
 void myfree2(VALUE ptr, VALUE ptr2) {
-
-  SET_HOOPFLAG_READYFORUSE(BASIC(ptr)->id);
-  SET_HOOPFLAG_READYFORUSE(BASIC(ptr2)->id);
+    myfree(ptr);
+    myfree(ptr2);
 
 }
 
@@ -1555,9 +1564,15 @@ void myfree2(VALUE ptr, VALUE ptr2) {
 
 void puts_memory_usage(Heap *agent_heap, Heap *name_heap) {
   //    printf("Using a total of %lu agent nodes and %lu name nodes.\n\n",
-    printf("Using %lu agent nodes and %lu name nodes.\n\n",   
-	   Heap_GetNum_Usage_forAgent(agent_heap),
-	   Heap_GetNum_Usage_forName(name_heap));
+  unsigned long agent_usage = Heap_GetNum_Usage_forAgent(agent_heap);
+  unsigned long name_usage = Heap_GetNum_Usage_forName(name_heap);
+    printf("Using %lu agent nodes and %lu name nodes.\n\nPeak agents %llu, names %llu\n",   
+        agent_usage, name_usage,
+	   Agents_peak, Names_peak);
+    
+    Agents_peak = 0;
+    Names_peak = 0;
+    assert(agent_usage == Agents_used && name_usage == Names_used);
 }
 
 
